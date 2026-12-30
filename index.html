@@ -50,7 +50,46 @@
     btn.style.top = (y * 100) + '%';
   }
 
+  // scream sound, generated in the browser (no audio file needed)
+  let audio;
+  function unlockAudio() {
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      audio.resume();
+    } catch (e) {}
+  }
+  function scream() {
+    if (!audio) return;
+    const t = audio.currentTime + 0.2, out = audio.createDynamicsCompressor(), vol = audio.createGain();
+    vol.gain.setValueAtTime(0.001, t);
+    vol.gain.exponentialRampToValueAtTime(0.6, t + 0.45);
+    vol.gain.setValueAtTime(0.6, t + 0.8);
+    vol.gain.exponentialRampToValueAtTime(0.001, t + 1.4);
+    vol.connect(out); out.connect(audio.destination);
+    // wobbling high voices that rise with the zoom and fall as it pulls back
+    const lfo = audio.createOscillator(), depth = audio.createGain();
+    lfo.frequency.value = 23; depth.gain.value = 70; lfo.connect(depth);
+    [620, 887, 1243].forEach(f => {
+      const o = audio.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(f * 0.6, t);
+      o.frequency.exponentialRampToValueAtTime(f * 1.4, t + 0.5);
+      o.frequency.exponentialRampToValueAtTime(f * 0.5, t + 1.4);
+      depth.connect(o.frequency);
+      const g = audio.createGain(); g.gain.value = 0.25;
+      o.connect(g); g.connect(vol); o.start(t); o.stop(t + 1.45);
+    });
+    lfo.start(t); lfo.stop(t + 1.45);
+    // breathy noise
+    const buf = audio.createBuffer(1, audio.sampleRate * 1.45, audio.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const n = audio.createBufferSource(), bp = audio.createBiquadFilter(), ng = audio.createGain();
+    n.buffer = buf; bp.type = 'bandpass'; bp.frequency.value = 2200; ng.gain.value = 0.5;
+    n.connect(bp); bp.connect(ng); ng.connect(vol); n.start(t);
+  }
+
   btn.addEventListener('click', () => {
+    unlockAudio();
     if (count < steps.length) {
       const s = steps[count++];
       btn.textContent = s.label;
@@ -60,6 +99,7 @@
       move();
     } else {
       scare.classList.add('on');
+      scream();
     }
   });
 
